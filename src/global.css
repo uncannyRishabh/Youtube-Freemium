@@ -446,6 +446,7 @@ html:not([dark]) .am-interlude-dot,
 
 .yf-container {
 	border-radius: 12px;
+	flex-shrink: 0;
 	min-height: 0;
 	max-height: var(--ytd-watch-flexy-panel-max-height, 600px);
 	display: flex;

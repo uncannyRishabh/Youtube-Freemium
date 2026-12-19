@@ -78,6 +78,7 @@ export const YTF_SELECTORS = {
         CLASS: '.yf-container',
         IN_PRIMARY: 'ytd-watch-flexy #primary > #primary-inner > #yf-container',
         IN_SECONDARY: 'ytd-watch-flexy #secondary > #yf-container',
+        IN_SECONDARY_INNER: 'ytd-watch-flexy #secondary > #secondary-inner > #yf-container',
         INTERMEDIATE: '#intermediateContainer',
         SEARCHING: '#searchingDiv',
         NOT_FOUND: '#notFound',

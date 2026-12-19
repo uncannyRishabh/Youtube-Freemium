@@ -688,11 +688,39 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                     if (uid && domUid && domUid !== uid) return;
                 }
 
+                const isSplitScrollYouTube = () => {
+                    const wf = document.querySelector('ytd-watch-flexy:not([hidden])');
+                    if (!wf) return false;
+                    if (wf.hasAttribute('split-scroll') || wf.hasAttribute('using-fixed-panel')) return true;
+                    const sec = wf.querySelector('#secondary');
+                    if (!sec) return false;
+                    if (sec.querySelector(':scope > #secondary-split-scroll-spacer')) return true;
+                    const cs = window.getComputedStyle(sec);
+                    return cs.position === 'fixed' && cs.flexDirection === 'row';
+                };
+
+                const resolveYouTubeTarget = (isNarrow) => {
+                    if (isNarrow) return YT_SEL.LAYOUT.PRIMARY;
+                    if (isSplitScrollYouTube() && document.querySelector(YT_SEL.LAYOUT.SECONDARY_INNER)) {
+                        return YT_SEL.LAYOUT.SECONDARY_INNER;
+                    }
+                    return YT_SEL.LAYOUT.SECONDARY;
+                };
+
                 var ytc = isYtMusic
                     ? (document.querySelector(YTM_SEL.LAYOUT.SIDE_PANEL) || document.querySelector('ytmusic-player-page #side-panel') || document.querySelector(YTM_SEL.LAYOUT.TAB_RENDERER) || document.body)
-                    : document.querySelector(window.innerWidth < 1000 ? YT_SEL.LAYOUT.PRIMARY : YT_SEL.LAYOUT.SECONDARY);
+                    : document.querySelector(resolveYouTubeTarget(window.innerWidth < 1000));
 
                 var container = document.querySelector(YTF_SEL.CONTAINER.CLASS);
+                if (container && !isYtMusic && ytc && container.parentElement !== ytc) {
+                    if (window.innerWidth < 1000) {
+                        container.classList.add('ytf-container-marginTop');
+                        ytc.insertBefore(container, ytc.children[1] || null);
+                    } else {
+                        container.classList.remove('ytf-container-marginTop');
+                        ytc.insertBefore(container, ytc.firstChild);
+                    }
+                }
                 var intermediateContainer = container?.querySelector(YTF_SEL.CONTAINER.INTERMEDIATE);
                 var lyricElements = [];
                 const mediaElem = document.querySelector('video');
@@ -2430,9 +2458,8 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                 } else {
                     container.removeAttribute('data-uid');
 
-                    var ytc = document.querySelector(YT_SEL.LAYOUT.SECONDARY_INNER);
-                    var c = ytc?.querySelector(YTF_SEL.CONTAINER.CLASS);
-                    var lc = ytc?.querySelector(YTF_SEL.CONTAINER.LYRIC_CONTAINER);
+                    var c = container;
+                    var lc = c?.querySelector(YTF_SEL.CONTAINER.LYRIC_CONTAINER);
                     if (lc && c) {
                         c.removeChild(c.lastChild);
                     }

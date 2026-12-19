@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [4.2.0] - 2026-12-20
+
+### Fixed
+- **YouTube Split-Scroll Layout & Music Detection**: Support YouTube's structured description Song/Artist metadata, dynamic `#secondary-inner` placement in split-scroll layout, and automatic collapse when opening side-rail panels.
+
 ## [4.0.0] - 2026-11-06
 
 ### Added

@@ -9,6 +9,8 @@ var YT_SELECTORS, YTF_SELECTORS
 		LAYOUT: {
 			PRIMARY: 'ytd-watch-flexy #primary > #primary-inner',
 			SECONDARY: 'ytd-watch-flexy #secondary',
+			SECONDARY_INNER: 'ytd-watch-flexy #secondary > #secondary-inner',
+			WATCH_FLEXY: 'ytd-watch-flexy',
 			TARGET: (isNarrow) => isNarrow ? 'ytd-watch-flexy #primary > #primary-inner' : 'ytd-watch-flexy #secondary'
 		},
 		METADATA: {
@@ -46,6 +48,7 @@ var YT_SELECTORS, YTF_SELECTORS
 			CLASS: '.yf-container',
 			IN_PRIMARY: 'ytd-watch-flexy #primary > #primary-inner > #yf-container',
 			IN_SECONDARY: 'ytd-watch-flexy #secondary > #yf-container',
+			IN_SECONDARY_INNER: 'ytd-watch-flexy #secondary > #secondary-inner > #yf-container',
 			SWAP_TARGETS: '#searchingDiv, #intermediateContainer, #lyricContainer, #notFound',
 			COLLAPSED_CLASS: 'collapsed'
 		},
@@ -74,7 +77,7 @@ var YT_SELECTORS, YTF_SELECTORS
 	preconnect2.crossOrigin = "";
 	document.head.appendChild(preconnect2);
 
-	moveRequired = document.querySelector(YT_SELECTORS.LAYOUT.TARGET(window.innerWidth < 1000)) == null;
+	moveRequired = document.querySelector(getYouTubeLayoutTarget(window.innerWidth < 1000)) == null;
 
 	const style = document.createElement('style');
 	style.textContent = `
@@ -505,7 +508,7 @@ var YT_SELECTORS, YTF_SELECTORS
 		lastReportedSignature = currentSignature;
 
 		// Activate the search indicator immediately
-		const ytc = document.querySelector(YT_SELECTORS.LAYOUT.TARGET(window.innerWidth < 1000));
+		const ytc = document.querySelector(getYouTubeLayoutTarget(window.innerWidth < 1000));
 		const progressbar = ytc?.querySelector(YTF_SELECTORS.HEADER.PROGRESS_BAR);
 		const nowPlaying = ytc?.querySelector(YTF_SELECTORS.HEADER.NOW_PLAYING_LABEL);
 		const nowPlayingInput = ytc?.querySelector(YTF_SELECTORS.HEADER.NOW_PLAYING_INPUT);
@@ -604,7 +607,56 @@ var YT_SELECTORS, YTF_SELECTORS
 		}
 	}
 
+	function collapseContainerForSidePanel() {
+		if (!isSplitScrollLayout()) return;
+		const container = document.querySelector(YTF_SELECTORS.CONTAINER.CLASS);
+		if (!container || container.classList.contains(YTF_SELECTORS.CONTAINER.COLLAPSED_CLASS)) {
+			return;
+		}
+		container.classList.add(YTF_SELECTORS.CONTAINER.COLLAPSED_CLASS);
+		const collapseBtn = container.querySelector(YTF_SELECTORS.HEADER.COLLAPSE_BTN) || container.querySelector(YTF_SELECTORS.HEADER.COLLAPSE_BTN_CLASS);
+		if (collapseBtn) collapseBtn.title = 'Expand';
+	}
+
+	// In YouTube's split-scroll layout, collapse the lyrics container when the user opens a side-rail panel
+	// (Comments, Description, More videos, Ask, Playlist) so the selected panel has room to expand.
+	document.addEventListener('click', (e) => {
+		if (!isSplitScrollLayout()) return;
+		const sideRailBtn = e.target?.closest?.('.ytSideRailViewModelTablist button, .ytSideRailViewModelTablist [role="tab"]');
+		if (sideRailBtn) {
+			collapseContainerForSidePanel();
+		}
+	}, true);
+
+	const panelObserver = new MutationObserver((mutations) => {
+		if (!isSplitScrollLayout()) return;
+		for (const m of mutations) {
+			if (m.type === 'attributes' && m.attributeName === 'visibility') {
+				const target = m.target;
+				if (
+					target?.getAttribute?.('visibility') === 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED' &&
+					target.closest?.('ytd-watch-flexy #secondary #panels')
+				) {
+					collapseContainerForSidePanel();
+					break;
+				}
+			}
+		}
+	});
+
+	function setupPanelObserver() {
+		const targetNode = document.querySelector('ytd-page-manager') || document.querySelector('ytd-app') || document.body;
+		if (targetNode) {
+			panelObserver.observe(targetNode, {
+				attributes: true,
+				attributeFilter: ['visibility'],
+				subtree: true
+			});
+		}
+	}
+
 	setupPageObserver();
+	setupPanelObserver();
 
 	if (window.location.pathname.startsWith('/watch')) {
 		notifyPageReady();
@@ -613,7 +665,7 @@ var YT_SELECTORS, YTF_SELECTORS
 	chrome.runtime.onMessage.addListener(async (obj, sender, res) => {
 		const { type, val } = obj;
 
-    	var ytc = document.querySelector(YT_SELECTORS.LAYOUT.TARGET(window.innerWidth < 1000));
+    	var ytc = document.querySelector(getYouTubeLayoutTarget(window.innerWidth < 1000));
 
 		switch (type) {
 			case 'NEW_SEARCH': {
@@ -712,9 +764,42 @@ function hideShelfRenderer() {
 	});
 }
 
+function isSplitScrollLayout() {
+	const watchFlexy = document.querySelector('ytd-watch-flexy:not([hidden])');
+	if (!watchFlexy) return false;
+	if (watchFlexy.hasAttribute('split-scroll') || watchFlexy.hasAttribute('using-fixed-panel')) {
+		return true;
+	}
+	const secondary = watchFlexy.querySelector('#secondary');
+	if (!secondary) return false;
+	if (secondary.querySelector(':scope > #secondary-split-scroll-spacer')) {
+		return true;
+	}
+	const cs = window.getComputedStyle(secondary);
+	return cs.position === 'fixed' && cs.flexDirection === 'row';
+}
+
+function getYouTubeSecondarySelector() {
+	const secondaryInnerSel = YT_SELECTORS?.LAYOUT?.SECONDARY_INNER || 'ytd-watch-flexy #secondary > #secondary-inner';
+	const secondarySel = YT_SELECTORS?.LAYOUT?.SECONDARY || 'ytd-watch-flexy #secondary';
+	if (isSplitScrollLayout() && document.querySelector(secondaryInnerSel)) {
+		return secondaryInnerSel;
+	}
+	return secondarySel;
+}
+
+function getYouTubeLayoutTarget(isNarrow) {
+	if (isNarrow) {
+		return YT_SELECTORS?.LAYOUT?.PRIMARY || 'ytd-watch-flexy #primary > #primary-inner';
+	}
+	return getYouTubeSecondarySelector();
+}
+
 function windowResize() {
 	const inPrimarySelector = YTF_SELECTORS?.CONTAINER?.IN_PRIMARY || 'ytd-watch-flexy #primary > #primary-inner > #yf-container';
-	const inSecondarySelector = YTF_SELECTORS?.CONTAINER?.IN_SECONDARY || 'ytd-watch-flexy #secondary > #yf-container';
+	const inSecondarySelector = isSplitScrollLayout()
+		? (YTF_SELECTORS?.CONTAINER?.IN_SECONDARY_INNER || 'ytd-watch-flexy #secondary > #secondary-inner > #yf-container')
+		: (YTF_SELECTORS?.CONTAINER?.IN_SECONDARY || 'ytd-watch-flexy #secondary > #yf-container');
 
 	insidePrimary = document.querySelector(inPrimarySelector);
 	moveRequired = document.querySelector(window.innerWidth < 1000
@@ -733,16 +818,15 @@ function windowResize() {
 }
 
 function moveDivToPrimary() {
-	const secondaryContainerSelector = YTF_SELECTORS?.CONTAINER?.IN_SECONDARY || 'ytd-watch-flexy #secondary > #yf-container';
+	const inSecondarySelector = YTF_SELECTORS?.CONTAINER?.IN_SECONDARY || 'ytd-watch-flexy #secondary > #yf-container';
+	const inSecondaryInnerSelector = YTF_SELECTORS?.CONTAINER?.IN_SECONDARY_INNER || 'ytd-watch-flexy #secondary > #secondary-inner > #yf-container';
 	const primaryInnerSelector = YT_SELECTORS?.LAYOUT?.PRIMARY || 'ytd-watch-flexy #primary > #primary-inner';
 
-	lyricContainer = document.querySelector(secondaryContainerSelector);
+	lyricContainer = document.querySelector(`${inSecondarySelector}, ${inSecondaryInnerSelector}`);
 
 	if (lyricContainer) {
 		lyricContainer.classList.add('ytf-container-marginTop');
-		if (primaryInner == null) {
-			primaryInner = document.querySelector(primaryInnerSelector);
-		}
+		primaryInner = document.querySelector(primaryInnerSelector);
 		const firstChild = primaryInner?.children[1];
 
 		if (firstChild) {
@@ -753,19 +837,23 @@ function moveDivToPrimary() {
 
 function moveDivToSecondary() {
 	const primaryContainerSelector = YTF_SELECTORS?.CONTAINER?.IN_PRIMARY || 'ytd-watch-flexy #primary > #primary-inner > #yf-container';
-	const secondarySelector = YT_SELECTORS?.LAYOUT?.SECONDARY || 'ytd-watch-flexy #secondary';
+	const inSecondarySelector = YTF_SELECTORS?.CONTAINER?.IN_SECONDARY || 'ytd-watch-flexy #secondary > #yf-container';
+	const secondarySelector = getYouTubeSecondarySelector();
 
-	lyricContainer = document.querySelector(primaryContainerSelector);
+	lyricContainer = document.querySelector(primaryContainerSelector)
+		|| (isSplitScrollLayout() ? document.querySelector(inSecondarySelector) : null);
 
 	if (lyricContainer) {
 		lyricContainer.classList.remove('ytf-container-marginTop');
-		if (secondaryInner == null) {
-			secondaryInner = document.querySelector(secondarySelector);
-		}
-		const firstChild = secondaryInner?.firstChild;
+		const targetSecondary = document.querySelector(secondarySelector);
+		const firstChild = targetSecondary?.firstChild;
 
-		if (firstChild) {
-			secondaryInner.insertBefore(lyricContainer, firstChild);
+		if (targetSecondary && lyricContainer.parentElement !== targetSecondary) {
+			if (firstChild) {
+				targetSecondary.insertBefore(lyricContainer, firstChild);
+			} else {
+				targetSecondary.appendChild(lyricContainer);
+			}
 		}
 	}
 }
