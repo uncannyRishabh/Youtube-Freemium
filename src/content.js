@@ -27,6 +27,10 @@ var YT_SELECTORS, YTF_SELECTORS
 			],
 			MUSIC_CARD_TITLE_SUFFIX: ' > .ytVideoAttributeViewModelMetadata > :nth-child(1) > :nth-child(1)',
 			MUSIC_CARD_ARTIST_SUFFIX: ' > .ytVideoAttributeViewModelMetadata > :nth-child(1) > :nth-child(2)',
+			STRUCTURED_DESCRIPTION: 'ytd-structured-description-content-renderer',
+			LIST_ITEM: 'yt-list-item-view-model',
+			LIST_ITEM_TITLE: '.ytListItemViewModelTitle, .yt-list-item-view-model__title',
+			LIST_ITEM_VALUE: '.ytListItemViewModelTrailingLabel, .ytListItemViewModelTrailing, .yt-list-item-view-model__trailing-text',
 			FALLBACK_TITLE: '#above-the-fold h1, ytd-watch-metadata #title, #above-the-fold #title',
 			FALLBACK_CHANNEL: '#upload-info > #channel-name > div > div'
 		},
@@ -310,7 +314,7 @@ var YT_SELECTORS, YTF_SELECTORS
 			if (!details) continue;
 
 			if (isMusicCardFresh(details.title, details.artist, fallbackTitle, fallbackChannel)) {
-				return { title: details.title, artist: details.artist, isCardValid: true };
+				return { title: details.title, artist: details.artist, isCardValid: true, isMusicSection: musicSections.length > 0 };
 			}
 
 			if (!firstValidCandidate && musicSections.length > 0) {
@@ -319,7 +323,44 @@ var YT_SELECTORS, YTF_SELECTORS
 		}
 
 		if (firstValidCandidate) {
-			return { title: firstValidCandidate.title, artist: firstValidCandidate.artist, isCardValid: true };
+			return { title: firstValidCandidate.title, artist: firstValidCandidate.artist, isCardValid: true, isMusicSection: true };
+		}
+
+		// Fallback for YouTube's newer structured description list items (Song / Artist rows)
+		const structuredDescSelector = YT_SELECTORS.METADATA.STRUCTURED_DESCRIPTION || 'ytd-structured-description-content-renderer';
+		const listItemSelector = YT_SELECTORS.METADATA.LIST_ITEM || 'yt-list-item-view-model';
+		const listTitleSelector = YT_SELECTORS.METADATA.LIST_ITEM_TITLE || '.ytListItemViewModelTitle, .yt-list-item-view-model__title';
+		const listValueSelector = YT_SELECTORS.METADATA.LIST_ITEM_VALUE || '.ytListItemViewModelTrailingLabel, .ytListItemViewModelTrailing, .yt-list-item-view-model__trailing-text';
+
+		const listItems = Array.from(watchFlexy.querySelectorAll(`${structuredDescSelector} ${listItemSelector}`));
+		const songPairs = [];
+		let currentPair = null;
+
+		for (const item of listItems) {
+			const label = item.querySelector(listTitleSelector)?.textContent?.trim()?.toLowerCase() || '';
+			const value = cleanField(item.querySelector(listValueSelector)?.textContent);
+			if (!label || !value) continue;
+
+			if (label === 'song' || label === 'track') {
+				if (currentPair && currentPair.title) {
+					songPairs.push(currentPair);
+				}
+				currentPair = { title: value, artist: '' };
+			} else if (label === 'artist' && currentPair && !currentPair.artist) {
+				currentPair.artist = value;
+			}
+		}
+		if (currentPair && currentPair.title) {
+			songPairs.push(currentPair);
+		}
+
+		for (const pair of songPairs) {
+			if (isMusicCardFresh(pair.title, pair.artist, fallbackTitle, fallbackChannel)) {
+				return { title: pair.title, artist: pair.artist, isCardValid: true, isMusicSection: true };
+			}
+		}
+		if (songPairs.length > 0) {
+			return { title: songPairs[0].title, artist: songPairs[0].artist, isCardValid: true, isMusicSection: true };
 		}
 
 		return null;
@@ -371,7 +412,7 @@ var YT_SELECTORS, YTF_SELECTORS
 
 	function extractPageMetadata(watchFlexy) {
 		const musicBadge = watchFlexy.querySelector(YT_SELECTORS.METADATA.MUSIC_BADGE);
-		const isMusic = musicBadge != null && musicBadge.textContent.trim() === 'Music';
+		const hasMusicBadge = musicBadge != null && musicBadge.textContent.trim() === 'Music';
 
 		const fallbackTitleEl = watchFlexy.querySelector(YT_SELECTORS.METADATA.FALLBACK_TITLE);
 		const fallbackTitle = fallbackTitleEl?.textContent?.trim() || '';
@@ -390,6 +431,8 @@ var YT_SELECTORS, YTF_SELECTORS
 			channel = cardResult.artist;
 			isCardValid = cardResult.isCardValid;
 		}
+
+		const isMusic = hasMusicBadge || Boolean(cardResult?.isMusicSection);
 
 		if (!isCardValid && fallbackTitle) {
 			const fallbackParsed = parseFallbackMetadata(fallbackTitle, fallbackChannel);

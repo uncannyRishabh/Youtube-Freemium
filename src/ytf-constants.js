@@ -42,6 +42,10 @@ export const YT_SELECTORS = {
         ],
         MUSIC_CARD_TITLE_SUFFIX: ' > .ytVideoAttributeViewModelMetadata > :nth-child(1) > :nth-child(1)',
         MUSIC_CARD_ARTIST_SUFFIX: ' > .ytVideoAttributeViewModelMetadata > :nth-child(1) > :nth-child(2)',
+        STRUCTURED_DESCRIPTION: 'ytd-structured-description-content-renderer',
+        LIST_ITEM: 'yt-list-item-view-model',
+        LIST_ITEM_TITLE: '.ytListItemViewModelTitle, .yt-list-item-view-model__title',
+        LIST_ITEM_VALUE: '.ytListItemViewModelTrailingLabel, .ytListItemViewModelTrailing, .yt-list-item-view-model__trailing-text',
         FALLBACK_TITLE: '#above-the-fold h1, ytd-watch-metadata #title, #above-the-fold #title',
         FALLBACK_CHANNEL: '#upload-info > #channel-name > div > div'
     },
