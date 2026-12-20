@@ -1915,6 +1915,24 @@ html:not([dark]) .not-found,
    Zero CSS filter blur / zero border-radius repainting.
    Uses pre-feathered GPU radial-gradient textures + pure matrix3d transforms.
    ========================================================================== */
+@property --yf-bubble-1 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: rgb(123, 104, 238);
+}
+
+@property --yf-bubble-2 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: rgb(255, 107, 107);
+}
+
+@property --yf-bubble-3 {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: rgb(78, 205, 196);
+}
+
 .bubbles-wrapper {
 	position: absolute !important;
 	inset: 0 !important;
@@ -1923,11 +1941,12 @@ html:not([dark]) .not-found,
 	z-index: 0 !important;
 	pointer-events: none !important;
 	overflow: hidden !important;
-	/* Deep dark base toned with the 3 predefined colors (#7B68EE, #FF6B6B, #4ECDC4) */
+	transition: --yf-bubble-1 1.4s ease, --yf-bubble-2 1.4s ease, --yf-bubble-3 1.4s ease !important;
+	/* Deep dark base toned with the 3 dynamic bubble colors */
 	background:
-		radial-gradient(120% 90% at 15% 15%, rgba(123, 104, 238, 0.22) 0%, transparent 65%),
-		radial-gradient(110% 90% at 85% 80%, rgba(255, 107, 107, 0.18) 0%, transparent 65%),
-		radial-gradient(100% 100% at 20% 85%, rgba(78, 205, 196, 0.16) 0%, transparent 60%),
+		radial-gradient(120% 90% at 15% 15%, color-mix(in srgb, var(--yf-bubble-1) 24%, transparent) 0%, transparent 65%),
+		radial-gradient(110% 90% at 85% 80%, color-mix(in srgb, var(--yf-bubble-2) 20%, transparent) 0%, transparent 65%),
+		radial-gradient(100% 100% at 20% 85%, color-mix(in srgb, var(--yf-bubble-3) 18%, transparent) 0%, transparent 60%),
 		#0b0714 !important;
 	isolation: isolate !important;
 	contain: strict !important;
@@ -1949,9 +1968,9 @@ html:not([dark]) .not-found,
 html:not([dark]) .bubbles-wrapper,
 .yf-container[data-theme="light"] .bubbles-wrapper {
 	background:
-		radial-gradient(120% 90% at 15% 15%, rgba(138, 124, 248, 0.18) 0%, transparent 65%),
-		radial-gradient(110% 90% at 85% 80%, rgba(255, 138, 138, 0.16) 0%, transparent 65%),
-		radial-gradient(100% 100% at 20% 85%, rgba(92, 225, 230, 0.16) 0%, transparent 60%),
+		radial-gradient(120% 90% at 15% 15%, color-mix(in srgb, var(--yf-bubble-1) 18%, transparent) 0%, transparent 65%),
+		radial-gradient(110% 90% at 85% 80%, color-mix(in srgb, var(--yf-bubble-2) 16%, transparent) 0%, transparent 65%),
+		radial-gradient(100% 100% at 20% 85%, color-mix(in srgb, var(--yf-bubble-3) 16%, transparent) 0%, transparent 60%),
 		#f5f6fb !important;
 }
 
@@ -1978,36 +1997,36 @@ html:not([dark]) .bubbles-wrapper::after,
 
 /* Declarative Dark Mode Bubble Gradients (Refined, Subtle Ambient Glow) */
 .bubbles-wrapper #bubble-1 {
-	background: radial-gradient(circle at 50% 50%, rgba(123, 104, 238, 0.22) 0%, rgba(123, 104, 238, 0.12) 35%, rgba(123, 104, 238, 0.04) 62%, transparent 76%) !important;
-	opacity: 0.85 !important;
+	background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--yf-bubble-1) 36%, transparent) 0%, color-mix(in srgb, var(--yf-bubble-1) 18%, transparent) 35%, color-mix(in srgb, var(--yf-bubble-1) 5%, transparent) 62%, transparent 76%) !important;
+	opacity: 0.9 !important;
 }
 
 .bubbles-wrapper #bubble-2 {
-	background: radial-gradient(circle at 50% 50%, rgba(255, 107, 107, 0.20) 0%, rgba(255, 107, 107, 0.10) 36%, rgba(255, 107, 107, 0.03) 64%, transparent 78%) !important;
-	opacity: 0.85 !important;
+	background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--yf-bubble-2) 32%, transparent) 0%, color-mix(in srgb, var(--yf-bubble-2) 16%, transparent) 36%, color-mix(in srgb, var(--yf-bubble-2) 4%, transparent) 64%, transparent 78%) !important;
+	opacity: 0.9 !important;
 }
 
 .bubbles-wrapper #bubble-3 {
-	background: radial-gradient(circle at 50% 50%, rgba(78, 205, 196, 0.18) 0%, rgba(78, 205, 196, 0.09) 34%, rgba(78, 205, 196, 0.02) 60%, transparent 75%) !important;
-	opacity: 0.85 !important;
+	background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--yf-bubble-3) 30%, transparent) 0%, color-mix(in srgb, var(--yf-bubble-3) 14%, transparent) 34%, color-mix(in srgb, var(--yf-bubble-3) 4%, transparent) 60%, transparent 75%) !important;
+	opacity: 0.9 !important;
 }
 
 /* Declarative Light Mode Bubble Gradients (Soft Pastel Blooms) */
 html:not([dark]) .bubbles-wrapper #bubble-1,
 .yf-container[data-theme="light"] .bubbles-wrapper #bubble-1 {
-	background: radial-gradient(circle at 50% 50%, rgba(123, 104, 238, 0.28) 0%, rgba(123, 104, 238, 0.14) 35%, rgba(123, 104, 238, 0.04) 62%, transparent 76%) !important;
+	background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--yf-bubble-1) 28%, transparent) 0%, color-mix(in srgb, var(--yf-bubble-1) 14%, transparent) 35%, color-mix(in srgb, var(--yf-bubble-1) 4%, transparent) 62%, transparent 76%) !important;
 	opacity: 0.85 !important;
 }
 
 html:not([dark]) .bubbles-wrapper #bubble-2,
 .yf-container[data-theme="light"] .bubbles-wrapper #bubble-2 {
-	background: radial-gradient(circle at 50% 50%, rgba(255, 107, 107, 0.24) 0%, rgba(255, 107, 107, 0.12) 36%, rgba(255, 107, 107, 0.03) 64%, transparent 78%) !important;
+	background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--yf-bubble-2) 24%, transparent) 0%, color-mix(in srgb, var(--yf-bubble-2) 12%, transparent) 36%, color-mix(in srgb, var(--yf-bubble-2) 3%, transparent) 64%, transparent 78%) !important;
 	opacity: 0.85 !important;
 }
 
 html:not([dark]) .bubbles-wrapper #bubble-3,
 .yf-container[data-theme="light"] .bubbles-wrapper #bubble-3 {
-	background: radial-gradient(circle at 50% 50%, rgba(78, 205, 196, 0.26) 0%, rgba(78, 205, 196, 0.13) 34%, rgba(78, 205, 196, 0.03) 60%, transparent 75%) !important;
+	background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--yf-bubble-3) 26%, transparent) 0%, color-mix(in srgb, var(--yf-bubble-3) 13%, transparent) 34%, color-mix(in srgb, var(--yf-bubble-3) 3%, transparent) 60%, transparent 75%) !important;
 	opacity: 0.85 !important;
 }
 

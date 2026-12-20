@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [4.3.0] - 2026-12-21
+
+### Added
+- **Dynamic Album Art Bubble Colors**: Extract 3 prominent colors directly from YouTube's album art (including MAIN-world hero-card metadata) and smoothly transition background bubbles on every song change.
+
+### Fixed
+- **Metadata & Reactive Observers**: Strip featured-artist clauses in fallback title parsing, support `Music → 1 song` popup cards, exclude `"People mentioned"` portraits from album art selection, fix `initVisualizer` initialization order, and replace DOM polling timers with `MutationObserver`.
+
 ## [4.2.0] - 2026-12-20
 
 ### Fixed

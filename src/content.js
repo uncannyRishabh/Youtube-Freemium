@@ -411,6 +411,19 @@ var YT_SELECTORS, YTF_SELECTORS
 			return { title: songPairs[0].title, artist: songPairs[0].artist, isCardValid: true, isMusicSection: true };
 		}
 
+		// Fallback for YouTube's "Music -> 1 song" popup card when expanded in Description
+		const popupItems = Array.from(document.querySelectorAll('ytd-popup-container .ytListItemViewModelInPopup'));
+		for (const popupItem of popupItems) {
+			const popupTitle = cleanField(popupItem.querySelector(listTitleSelector)?.textContent);
+			const popupArtist = extractPrimaryArtist(
+				popupItem.querySelector('.ytListItemViewModelSubtitle, .yt-list-item-view-model__subtitle')?.textContent,
+				fallbackChannel
+			);
+			if (popupTitle && isMusicCardFresh(popupTitle, popupArtist, fallbackTitle, fallbackChannel)) {
+				return { title: popupTitle, artist: popupArtist, isCardValid: true, isMusicSection: true };
+			}
+		}
+
 		return null;
 	}
 
@@ -449,6 +462,9 @@ var YT_SELECTORS, YTF_SELECTORS
 			channel = rawChannel.replace(/\s*-\s*Topic$/i, '').trim();
 		}
 
+		title = title.replace(/\s*(?:\(|\[)?\b(?:feat|ft|featuring)\b\.?.*$/i, '').trim();
+		channel = extractPrimaryArtist(channel, fallbackChannel);
+
 		return {
 			title: cleanField(title),
 			channel: cleanField(channel)
@@ -456,7 +472,6 @@ var YT_SELECTORS, YTF_SELECTORS
 	}
 
 	let lastReportedSignature = null;
-	let pendingRetryTimer = null;
 
 	function extractPageMetadata(watchFlexy) {
 		const musicBadge = watchFlexy.querySelector(YT_SELECTORS.METADATA.MUSIC_BADGE);
@@ -480,7 +495,16 @@ var YT_SELECTORS, YTF_SELECTORS
 			isCardValid = cardResult.isCardValid;
 		}
 
-		const isMusic = hasMusicBadge || Boolean(cardResult?.isMusicSection);
+		const hasStructuredMusicRow = Array.from(
+			watchFlexy.querySelectorAll(
+				`${YT_SELECTORS.METADATA.STRUCTURED_DESCRIPTION || 'ytd-structured-description-content-renderer'} ${YT_SELECTORS.METADATA.LIST_ITEM || 'yt-list-item-view-model'} ${YT_SELECTORS.METADATA.LIST_ITEM_TITLE || '.ytListItemViewModelTitle, .yt-list-item-view-model__title'}`
+			)
+		).some(el => {
+			const t = el.textContent?.trim()?.toLowerCase();
+			return t === 'music' || t === 'song';
+		});
+
+		const isMusic = hasMusicBadge || Boolean(cardResult?.isMusicSection) || hasStructuredMusicRow;
 
 		if (!isCardValid && fallbackTitle) {
 			const fallbackParsed = parseFallbackMetadata(fallbackTitle, fallbackChannel);
@@ -496,7 +520,6 @@ var YT_SELECTORS, YTF_SELECTORS
 	function notifyPageReady() {
 		if (!window.location.pathname.startsWith('/watch')) {
 			lastReportedSignature = null;
-			if (pendingRetryTimer) clearTimeout(pendingRetryTimer);
 			return;
 		}
 
@@ -520,26 +543,7 @@ var YT_SELECTORS, YTF_SELECTORS
 		}
 
 		const metadata = extractPageMetadata(watchFlexy);
-		const { isMusic, title, channel, isCardValid } = metadata;
-
-		// If music badge exists but card is not fresh yet, YouTube is still rendering the description.
-		// Wait briefly for the fresh music card mutation before dispatching.
-		if (isMusic && !isCardValid) {
-			if (!pendingRetryTimer) {
-				pendingRetryTimer = setTimeout(() => {
-					pendingRetryTimer = null;
-					notifyPageReady();
-				}, 400);
-			}
-			if (!lastReportedSignature || !lastReportedSignature.startsWith(currentUid + ':')) {
-				return;
-			}
-		}
-
-		if (pendingRetryTimer) {
-			clearTimeout(pendingRetryTimer);
-			pendingRetryTimer = null;
-		}
+		const { isMusic, title, channel } = metadata;
 
 		if (!title) {
 			return;
@@ -595,10 +599,6 @@ var YT_SELECTORS, YTF_SELECTORS
 
 	window.addEventListener('yt-navigate-start', () => {
 		lastReportedSignature = null;
-		if (pendingRetryTimer) {
-			clearTimeout(pendingRetryTimer);
-			pendingRetryTimer = null;
-		}
 		chrome.runtime.sendMessage({
 			type: 'YOUTUBE_NAVIGATE_START',
 			url: window.location.href
@@ -606,6 +606,9 @@ var YT_SELECTORS, YTF_SELECTORS
 		const container = document.querySelector(YTF_SELECTORS.CONTAINER.CLASS);
 		if (container) {
 			container.removeAttribute('data-uid');
+			container.style.removeProperty('--yf-bubble-1');
+			container.style.removeProperty('--yf-bubble-2');
+			container.style.removeProperty('--yf-bubble-3');
 			const progressbar = container.querySelector(YTF_SELECTORS.HEADER.PROGRESS_BAR);
 			if (progressbar) {
 				progressbar.classList.remove('pure-material-progress-linear');

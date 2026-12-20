@@ -70,4 +70,25 @@ assert.strictEqual(pickMainArtistFromList(['Pusha T', 'Kanye West'], 'Kanye West
 assert.strictEqual(pickMainArtistFromList(['Kanye West', 'Pusha T'], ''), 'Kanye West');
 assert.strictEqual(typeof searchLrclibdotnet, 'function');
 
+// Simulate parseFallbackMetadata with featured artists in title
+const parseTitleWithFeat = (rawTitle, rawChannel) => {
+	const cleanedTitle = String(rawTitle || '')
+		.replace(/\[[^\]]*\]/g, '')
+		.replace(/\((?:official\s*(?:video|audio|music\s*video|lyric\s*video)?|lyrics?|visualizer|remastered|audio|hd|4k)\)/gi, '')
+		.replace(/\b(official\s*(?:music\s*)?video|official\s*audio|lyric\s*video)\b/gi, '')
+		.replace(/\s+/g, ' ')
+		.trim();
+	const m = cleanedTitle.match(/^(.+?)\s*[-–—]\s*(.+)$/);
+	let title = m ? m[2].trim() : cleanedTitle;
+	let channel = m ? m[1].trim() : rawChannel;
+	title = title.replace(/\s*(?:\(|\[)?\b(?:feat|ft|featuring)\b\.?.*$/i, '').trim();
+	channel = extractPrimaryArtist(channel, rawChannel);
+	return { title: cleanField(title), channel: cleanField(channel) };
+};
+
+assert.deepStrictEqual(
+	parseTitleWithFeat('Kali Uchis - After The Storm ft. Tyler, The Creator, Bootsy Collins', 'KaliUchisVEVO'),
+	{ title: 'After The Storm', channel: 'Kali Uchis' }
+);
+
 console.log('PASS: All main artist filtering tests passed!');

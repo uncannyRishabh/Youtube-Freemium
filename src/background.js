@@ -266,6 +266,20 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                 });
                 return true;
             }
+            case 'GET_MAIN_WORLD_ALBUM_ART': {
+                const targetTabId = sender.tab?.id;
+                const targetUid = obj.uid || getVideoID(sender.tab?.url || '');
+                if (targetTabId) {
+                    getMainWorldAlbumArt(targetTabId, targetUid).then((url) => {
+                        sendResponse({ url: url || '' });
+                    }).catch(() => {
+                        sendResponse({ url: '' });
+                    });
+                    return true;
+                }
+                sendResponse({ url: '' });
+                break;
+            }
             case 'SAVE_SELECTED_LYRICS': {
                 const targetUid = obj.uid;
                 const data = obj.data || {};
@@ -479,6 +493,9 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
 
                 container.removeAttribute('data-uid');
                 container._currentUid = null;
+                container.style.removeProperty('--yf-bubble-1');
+                container.style.removeProperty('--yf-bubble-2');
+                container.style.removeProperty('--yf-bubble-3');
 
                 var npt = container.querySelector(YTF_SEL.HEADER.NOW_PLAYING_INPUT);
                 if (npt) {
@@ -645,9 +662,14 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
             profanityCheck = true;
         }
 
+        const mainWorldAlbumArtUrl = platform === 'youtube' ? await getMainWorldAlbumArt(tabId, uid) : '';
+        if (searchSignal.aborted || session.uid !== uid) {
+            return;
+        }
+
         await chrome.scripting.executeScript({
             target: { tabId },
-            function: (lyrics, message, uid, title, profanityCheck, synced, offset, fuzzyProfanityDictionary, source, YT_SEL, YTF_SEL, YTM_SEL, initialFontSize, isMusic, isRateLimited, rateLimitRetryAfter, currentPlatform) => {
+            function: (lyrics, message, uid, title, profanityCheck, synced, offset, fuzzyProfanityDictionary, source, YT_SEL, YTF_SEL, YTM_SEL, initialFontSize, isMusic, isRateLimited, rateLimitRetryAfter, currentPlatform, initialAlbumArtUrl) => {
                 function getTrusted(s) {
                     if (window.trustedTypes && window.trustedTypes.createPolicy) {
                         if (!window._freemiumPolicy) {
@@ -1978,6 +2000,8 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                     return processedLyrics;
                 }
 
+                let visualizerInitialized = false;
+
                 function renderLyricsView(targetLyrics, targetSynced, targetSource, targetProfanity) {
                     currentLyrics = targetLyrics;
                     currentSynced = targetSynced;
@@ -2011,7 +2035,9 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                         container.appendChild(intermediateContainer);
                     }
 
+                    if (!visualizerInitialized) {
                     initVisualizer();
+                }
 
                     const activeMedia = document.querySelector(YT_SEL.PLAYER.VIDEO) || mediaElem;
                     if (targetSynced) {
@@ -2215,7 +2241,9 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                                 const activeMedia = document.querySelector(YT_SEL.PLAYER.VIDEO) || mediaElem;
                                 detachLyricsSync(activeMedia);
                                 var processedLyrics = populateLyricContainer(lyricContainer, chosenLyrics, isSynced, selectedSource, profanityCheck);
-                                initVisualizer();
+                                if (!visualizerInitialized) {
+                    initVisualizer();
+                }
                                 if (isSynced) {
                                     attachLyricsSync(activeMedia, processedLyrics, lyricContainer, lyricElements);
                                 } else {
@@ -2385,6 +2413,10 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                     }
 
                     if (isYtMusic) {
+                        if (window.__ytfLyricsTabObserver) {
+                            window.__ytfLyricsTabObserver.disconnect();
+                            window.__ytfLyricsTabObserver = null;
+                        }
                         const switchLyricsTab = () => {
                             const tabs = Array.from(document.querySelectorAll('ytmusic-player-page tp-yt-paper-tab.tab-header, ytmusic-player-page tp-yt-paper-tab, ytmusic-player-page [role="tab"]'));
                             const lyricsTab = tabs.find(t => t.textContent?.trim().toLowerCase().includes('lyrics'));
@@ -2395,8 +2427,17 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                             return Boolean(lyricsTab && (lyricsTab.classList.contains('iron-selected') || lyricsTab.getAttribute('aria-selected') === 'true'));
                         };
                         if (!switchLyricsTab()) {
-                            setTimeout(switchLyricsTab, 150);
-                            setTimeout(switchLyricsTab, 400);
+                            const playerPage = document.querySelector('ytmusic-player-page') || document.body;
+                            const tabObserver = new MutationObserver(() => {
+                                if (switchLyricsTab()) {
+                                    tabObserver.disconnect();
+                                    if (window.__ytfLyricsTabObserver === tabObserver) {
+                                        window.__ytfLyricsTabObserver = null;
+                                    }
+                                }
+                            });
+                            tabObserver.observe(playerPage, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-selected'] });
+                            window.__ytfLyricsTabObserver = tabObserver;
                         }
                     }
 
@@ -2804,6 +2845,7 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                 }
 
                 function initVisualizer() {
+                    visualizerInitialized = true;
                     if (typeof window.__ytfVisualizerCleanup === 'function') {
                         window.__ytfVisualizerCleanup();
                     }
@@ -2826,21 +2868,132 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                     if (!bubbles[0] || !bubbles[1] || !bubbles[2]) return;
 
                     const applyBubbleThemes = () => {
-                        const isDark = syncContainerTheme();
-                        if (isDark) {
-                            bubbles[0].style.background = 'radial-gradient(circle at 50% 50%, rgba(123, 104, 238, 0.42) 0%, rgba(123, 104, 238, 0.22) 35%, rgba(123, 104, 238, 0.06) 62%, transparent 76%)';
-                            bubbles[1].style.background = 'radial-gradient(circle at 50% 50%, rgba(255, 107, 107, 0.36) 0%, rgba(255, 107, 107, 0.18) 36%, rgba(255, 107, 107, 0.05) 64%, transparent 78%)';
-                            bubbles[2].style.background = 'radial-gradient(circle at 50% 50%, rgba(78, 205, 196, 0.34) 0%, rgba(78, 205, 196, 0.16) 34%, rgba(78, 205, 196, 0.04) 60%, transparent 75%)';
-                            bubbles.forEach(b => { b.style.opacity = '0.9'; });
-                        } else {
-                            bubbles[0].style.background = 'radial-gradient(circle at 50% 50%, rgba(123, 104, 238, 0.28) 0%, rgba(123, 104, 238, 0.14) 35%, rgba(123, 104, 238, 0.04) 62%, transparent 76%)';
-                            bubbles[1].style.background = 'radial-gradient(circle at 50% 50%, rgba(255, 107, 107, 0.24) 0%, rgba(255, 107, 107, 0.12) 36%, rgba(255, 107, 107, 0.03) 64%, transparent 78%)';
-                            bubbles[2].style.background = 'radial-gradient(circle at 50% 50%, rgba(78, 205, 196, 0.26) 0%, rgba(78, 205, 196, 0.13) 34%, rgba(78, 205, 196, 0.03) 60%, transparent 75%)';
-                            bubbles.forEach(b => { b.style.opacity = '0.85'; });
-                        }
+                        syncContainerTheme();
                     };
 
                     applyBubbleThemes();
+
+                    const defaultBubblePalette = ['rgb(123, 104, 238)', 'rgb(255, 107, 107)', 'rgb(78, 205, 196)'];
+                    const setBubblePalette = (colors) => {
+                        if (!container) return;
+                        const palette = Array.isArray(colors) && colors.length > 0 ? colors : defaultBubblePalette;
+                        requestAnimationFrame(() => {
+                            container.style.setProperty('--yf-bubble-1', palette[0] || defaultBubblePalette[0]);
+                            container.style.setProperty('--yf-bubble-2', palette[1] || palette[0] || defaultBubblePalette[1]);
+                            container.style.setProperty('--yf-bubble-3', palette[2] || palette[1] || palette[0] || defaultBubblePalette[2]);
+                        });
+                    };
+
+                    // Reset to default colors first so transitions animate smoothly between songs
+                    setBubblePalette(defaultBubblePalette);
+
+                    let albumArtObserver = null;
+                    let lastAppliedArtUrl = '';
+
+                    const isExcludedArtImg = (img) => {
+                        const sec = img.closest('yt-video-attributes-section-view-model, ytd-horizontal-card-list-renderer');
+                        if (!sec) return false;
+                        const header = sec.querySelector(
+                            YT_SEL.METADATA.SECTION_HEADER_TITLE || '.videoAttributesSectionViewModelTitle, .yt-video-attributes-section-view-model__title, #header-container #title, h3, h2, #title'
+                        )?.textContent?.trim()?.toLowerCase() || '';
+                        return header.includes('people') || header.includes('cast') || header.includes('game') || header.includes('place') || header.includes('creator');
+                    };
+
+                    const findDescriptionAlbumArtUrl = () => {
+                        if (isYtMusic) {
+                            const ytmImg = document.querySelector('ytmusic-player-bar img.image, #song-image img');
+                            return ytmImg?.currentSrc || ytmImg?.src || '';
+                        }
+                        const wf = document.querySelector('ytd-watch-flexy:not([hidden])');
+                        if (!wf) return '';
+                        const wfSelectors = [
+                            'ytd-structured-description-content-renderer yt-hero-card-background-view-model img',
+                            'ytd-structured-description-content-renderer .ytHeroCardBackgroundViewModelHost img',
+                            'ytd-video-description-music-section-renderer img',
+                            'yt-video-attribute-view-model img',
+                            '.yt-video-attribute-view-model__hero-section img'
+                        ];
+                        for (const sel of wfSelectors) {
+                            const imgs = wf.querySelectorAll(sel);
+                            for (const img of imgs) {
+                                if (isExcludedArtImg(img)) continue;
+                                const src = img.currentSrc || img.src || '';
+                                if (src && !src.startsWith('data:')) {
+                                    return src;
+                                }
+                            }
+                        }
+                        const popupImg = document.querySelector('ytd-popup-container .ytListItemViewModelInPopup img.ytListItemViewModelImage');
+                        const popupSrc = popupImg?.currentSrc || popupImg?.src || '';
+                        if (popupSrc && !popupSrc.startsWith('data:')) {
+                            return popupSrc;
+                        }
+                        return '';
+                    };
+
+                    const findAlbumArtSource = async () => {
+                        const exactDomUrl = findDescriptionAlbumArtUrl();
+                        if (exactDomUrl) return { url: exactDomUrl, isExact: true };
+                        if (initialAlbumArtUrl) return { url: initialAlbumArtUrl, isExact: true };
+                        if (!isYtMusic) {
+                            try {
+                                const mwRes = await new Promise((resolve) => {
+                                    chrome.runtime.sendMessage({ type: 'GET_MAIN_WORLD_ALBUM_ART', uid }, (resp) => {
+                                        if (chrome.runtime.lastError) resolve(null);
+                                        else resolve(resp);
+                                    });
+                                });
+                                if (mwRes?.url) {
+                                    return { url: mwRes.url, isExact: true };
+                                }
+                            } catch (e) {}
+                        }
+                        if (isYtMusic) return { url: '', isExact: false };
+                        const msArtwork = navigator.mediaSession?.metadata?.artwork;
+                        if (msArtwork && msArtwork.length > 0) {
+                            const artSrc = msArtwork[msArtwork.length - 1]?.src || '';
+                            if (artSrc && (!uid || artSrc.includes(uid) || artSrc.includes('googleusercontent.com'))) {
+                                return { url: artSrc, isExact: artSrc.includes('googleusercontent.com') };
+                            }
+                        }
+                        return { url: uid ? `https://i.ytimg.com/vi/${uid}/hqdefault.jpg` : '', isExact: false };
+                    };
+
+                    const applyAlbumArtColors = async () => {
+                        const { url: artUrl, isExact } = await findAlbumArtSource();
+                        if (!artUrl) return false;
+                        if (artUrl === lastAppliedArtUrl) return isExact;
+                        lastAppliedArtUrl = artUrl;
+                        try {
+                            const { extractProminentColorsFromUrl } = await import(chrome.runtime.getURL('utils.js'));
+                            const colors = await extractProminentColorsFromUrl(artUrl);
+                            if (colors?.bubbleColors?.length && container?.getAttribute('data-uid') === uid) {
+                                setBubblePalette(colors.bubbleColors);
+                            }
+                        } catch (e) {}
+                        return isExact;
+                    };
+
+                    applyAlbumArtColors().then((hasExactArt) => {
+                        if (hasExactArt || isYtMusic) return;
+                        const wf = document.querySelector('ytd-watch-flexy:not([hidden])') || document.querySelector('ytd-watch-flexy');
+                        const popupContainer = document.querySelector('ytd-popup-container');
+                        if (!wf && !popupContainer) return;
+                        albumArtObserver = new MutationObserver(() => {
+                            applyAlbumArtColors().then((done) => {
+                                if (done && albumArtObserver) {
+                                    albumArtObserver.disconnect();
+                                    albumArtObserver = null;
+                                }
+                            });
+                        });
+                        if (wf) {
+                            albumArtObserver.observe(wf, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+                        }
+                        if (popupContainer) {
+                            albumArtObserver.observe(popupContainer, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+                        }
+                    });
 
                     const themeObserver = new MutationObserver(() => {
                         applyBubbleThemes();
@@ -2989,17 +3142,66 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                     window.__ytfVisualizerCleanup = () => {
                         stopLoop();
                         if (themeObserver) themeObserver.disconnect();
+                        if (albumArtObserver) albumArtObserver.disconnect();
                         resizeObserver.disconnect();
                         intersectionObserver.disconnect();
                         document.removeEventListener('visibilitychange', onVisibilityChange);
                     };
                 }
 
-                initVisualizer();
+                if (!visualizerInitialized) {
+                    initVisualizer();
+                }
             },
-            args: [lyrics, message, uid, title, profanityCheck, synced, offset, fuzzyProfanityDictionary, source, YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS, savedFontSize, isMusic, isRateLimited, rateLimitRetryAfter, platform]
+            args: [lyrics, message, uid, title, profanityCheck, synced, offset, fuzzyProfanityDictionary, source, YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS, savedFontSize, isMusic, isRateLimited, rateLimitRetryAfter, platform, mainWorldAlbumArtUrl]
         });
     };
+
+    /**
+     * Reads the album art URL directly from YouTube's MAIN-world hero-card data
+     * even when the Description panel has not been opened yet.
+     */
+    async function getMainWorldAlbumArt(tabId, expectedUid) {
+        try {
+            const results = await chrome.scripting.executeScript({
+                target: { tabId },
+                world: 'MAIN',
+                function: (uid) => {
+                    const wf = document.querySelector('ytd-watch-flexy:not([hidden])');
+                    if (!wf) return '';
+                    const domUid = wf.getAttribute('video-id');
+                    if (uid && domUid && domUid !== uid) return '';
+                    const respVid = wf.__data?.watchNextResponse?.currentVideoEndpoint?.watchEndpoint?.videoId;
+                    if (uid && respVid && respVid !== uid) return '';
+
+                    const domImg = wf.querySelector(
+                        'ytd-structured-description-content-renderer yt-hero-card-background-view-model img, ytd-structured-description-content-renderer .ytHeroCardBackgroundViewModelHost img'
+                    );
+                    const domSrc = domImg?.currentSrc || domImg?.src || '';
+                    if (domSrc && !domSrc.startsWith('data:')) return domSrc;
+
+                    const hero = wf.querySelector('ytd-structured-description-content-renderer [section-identifier="hero-card"]');
+                    const sources = hero?.data?.contents?.[0]?.cardViewModel?.background?.heroCardBackgroundViewModel?.image?.sources;
+                    if (Array.isArray(sources) && sources.length > 0) {
+                        const src = sources[sources.length - 1]?.url || sources[0]?.url || '';
+                        if (src && !src.startsWith('data:')) return src;
+                    }
+
+                    try {
+                        const heroJson = hero?.data ? JSON.stringify(hero.data) : '';
+                        const m = heroJson.match(/"heroCardBackgroundViewModel":\{"image":\{"sources":\[\{"url":"([^"]+)"/);
+                        if (m?.[1]) return m[1];
+                    } catch (e) {}
+
+                    return '';
+                },
+                args: [expectedUid]
+            });
+            return results?.[0]?.result || '';
+        } catch (e) {
+            return '';
+        }
+    }
 
     /**
      * Extracts song metadata from YouTube Music player bar or mediaSession.
@@ -3301,6 +3503,19 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                             return { title: songPairs[0].title, artist: songPairs[0].artist, isCardValid: true, isMusicSection: true };
                         }
 
+                        // Fallback for YouTube's "Music -> 1 song" popup card when expanded in Description
+                        const popupItems = Array.from(document.querySelectorAll('ytd-popup-container .ytListItemViewModelInPopup'));
+                        for (const popupItem of popupItems) {
+                            const popupTitle = cleanField(popupItem.querySelector(listTitleSelector)?.textContent);
+                            const popupArtist = extractPrimaryArtist(
+                                popupItem.querySelector('.ytListItemViewModelSubtitle, .yt-list-item-view-model__subtitle')?.textContent,
+                                fallbackChannel
+                            );
+                            if (popupTitle && isMusicCardFresh(popupTitle, popupArtist, fallbackTitle, fallbackChannel)) {
+                                return { title: popupTitle, artist: popupArtist, isCardValid: true, isMusicSection: true };
+                            }
+                        }
+
                         return null;
                     }
 
@@ -3339,6 +3554,9 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                             channel = rawChannel.replace(/\s*-\s*Topic$/i, '').trim();
                         }
 
+                        title = title.replace(/\s*(?:\(|\[)?\b(?:feat|ft|featuring)\b\.?.*$/i, '').trim();
+                        channel = extractPrimaryArtist(channel, fallbackChannel);
+
                         return {
                             title: cleanField(title),
                             channel: cleanField(channel)
@@ -3373,7 +3591,16 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                         isCardValid = cardResult.isCardValid;
                     }
 
-                    const isMusic = hasMusicBadge || Boolean(cardResult?.isMusicSection);
+                    const hasStructuredMusicRow = Array.from(
+                        watchFlexy.querySelectorAll(
+                            `${YT_SEL.METADATA.STRUCTURED_DESCRIPTION || 'ytd-structured-description-content-renderer'} ${YT_SEL.METADATA.LIST_ITEM || 'yt-list-item-view-model'} ${YT_SEL.METADATA.LIST_ITEM_TITLE || '.ytListItemViewModelTitle, .yt-list-item-view-model__title'}`
+                        )
+                    ).some(el => {
+                        const t = el.textContent?.trim()?.toLowerCase();
+                        return t === 'music' || t === 'song';
+                    });
+
+                    const isMusic = hasMusicBadge || Boolean(cardResult?.isMusicSection) || hasStructuredMusicRow;
 
                     if (!isCardValid && fallbackTitle) {
                         const fallbackParsed = parseFallbackMetadata(fallbackTitle, fallbackChannel);
@@ -3549,43 +3776,30 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                 observer = new MutationObserver(() => {
                     var adOverlay = movie_player.querySelector(YT_SEL.ADS.AD_OVERLAY);
                     if (!adOverlay) {
-                        video.muted = false
+                        video.muted = false;
                         return;
                     }
                     console.log('Ad overlay detected & muted');
                     video.muted = true;
                     if (video.paused) {
-                        video.play
+                        video.play?.();
                     }
-                    let adAttempts = 0;
-
-                    const adCheckInterval = setInterval(() => {
-                        adOverlay = document.querySelector(YT_SEL.ADS.AD_OVERLAY);
-
-                        if (adOverlay && adAttempts < 4) {
-                            if (video) {
-                                video.currentTime = video.duration - 0.5;
-                                console.log('ad duration ::: ' + video.duration)
-                                setTimeout(() => {
-                                    const skipButton = document.querySelector(YT_SEL.ADS.SKIP_BUTTON);
-                                    if (skipButton) {
-                                        skipButton.click();
-                                        console.log('Skip ad button clicked');
-                                    }
-                                }, 1000);
-                            }
-                            adAttempts++;
-                        } else {
-                            clearInterval(adCheckInterval);
-                        }
-                    }, 900);
-
+                    if (video && Number.isFinite(video.duration) && video.duration > 0.5 && video.currentTime < video.duration - 0.5) {
+                        video.currentTime = video.duration - 0.5;
+                    }
+                    const skipButton = document.querySelector(YT_SEL.ADS.SKIP_BUTTON);
+                    if (skipButton) {
+                        skipButton.click();
+                        console.log('Skip ad button clicked');
+                    }
                 });
-                
+
                 console.log(':::Observer injected:::')
                 observer.observe(movie_player, {
                     childList: true,
-                    subtree: true
+                    subtree: true,
+                    attributes: true,
+                    attributeFilter: ['class']
                 });
 
             }

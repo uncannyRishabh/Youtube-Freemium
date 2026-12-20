@@ -795,26 +795,38 @@ export function parseLyricsfileYaml(yamlStr) {
 	return normalizeWordSyncLyrics(rawMapped);
 }
 
+const albumColorCache = new Map();
+
 /**
- * Accepts image and outputs 3 prominent colors (Unused)
- * @param {*} img 
- * @returns 
+ * Extracts 3 distinct prominent colors from a loaded image element.
+ * @param {HTMLImageElement} img
+ * @returns {{ bubbleColors: string[], backgroundColor: string }}
  */
 export function extractProminentColors(img) {
-	const ctx = canvas.getContext('2d');
+	const width = img.naturalWidth || img.width || 0;
+	const height = img.naturalHeight || img.height || 0;
+	if (!width || !height) {
+		return { bubbleColors: [], backgroundColor: '#f0f4f8' };
+	}
+
+	const canvas = document.createElement('canvas');
+	const ctx = canvas.getContext('2d', { willReadFrequently: true });
+	if (!ctx) {
+		return { bubbleColors: [], backgroundColor: '#f0f4f8' };
+	}
+
 	// Downscale canvas for performance
-	const scale = Math.min(100 / img.width, 100 / img.height);
-	canvas.width = img.width * scale;
-	canvas.height = img.height * scale;
+	const scale = Math.min(80 / width, 80 / height, 1);
+	canvas.width = Math.max(1, Math.round(width * scale));
+	canvas.height = Math.max(1, Math.round(height * scale));
 
 	ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
 	const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
 	const colorCounts = {};
+	const allCounts = {};
 
-	// This value determines the granularity of color grouping.
-	// A higher value means fewer groups and faster processing.
-	const colorQuantization = 8;
+	const colorQuantization = 12;
 
 	for (let i = 0; i < imageData.length; i += 4) {
 		const r = imageData[i];
@@ -822,45 +834,100 @@ export function extractProminentColors(img) {
 		const b = imageData[i + 2];
 		const a = imageData[i + 3];
 
-		// Ignore transparent or near-transparent pixels
 		if (a < 128) continue;
 
-		// Quantize colors to group similar shades together
-		const r_q = Math.round(r / colorQuantization) * colorQuantization;
-		const g_q = Math.round(g / colorQuantization) * colorQuantization;
-		const b_q = Math.round(b / colorQuantization) * colorQuantization;
+		const r_q = Math.min(255, Math.round(r / colorQuantization) * colorQuantization);
+		const g_q = Math.min(255, Math.round(g / colorQuantization) * colorQuantization);
+		const b_q = Math.min(255, Math.round(b / colorQuantization) * colorQuantization);
 
 		const colorKey = `${r_q},${g_q},${b_q}`;
-		colorCounts[colorKey] = (colorCounts[colorKey] || 0) + 1;
+		allCounts[colorKey] = (allCounts[colorKey] || 0) + 1;
+
+		const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+		const maxC = Math.max(r, g, b);
+		const minC = Math.min(r, g, b);
+		const saturation = maxC === 0 ? 0 : (maxC - minC) / maxC;
+		if (brightness > 32 && brightness < 235 && saturation > 0.16) {
+			colorCounts[colorKey] = (colorCounts[colorKey] || 0) + 1;
+		}
 	}
 
-	const sortedColors = Object.keys(colorCounts)
+	const activeCounts = Object.keys(colorCounts).length >= 3 ? colorCounts : allCounts;
+	const sortedColors = Object.keys(activeCounts)
 		.map(key => ({
 			color: key.split(',').map(Number),
-			count: colorCounts[key]
+			count: activeCounts[key]
 		}))
 		.sort((a, b) => b.count - a.count);
 
-	// --- Select the final colors ---
-	const bubbleColors = sortedColors.slice(0, 3).map(c => `rgb(${c.color.join(',')})`);
+	const colorDistance = (c1, c2) => Math.hypot(c1[0] - c2[0], c1[1] - c2[1], c1[2] - c2[2]);
 
-	// Find a light color for the background
-	let backgroundColor = '#f0f4f8'; // Default fallback
+	const selected = [];
+	for (const entry of sortedColors) {
+		if (selected.length >= 3) break;
+		if (selected.every(s => colorDistance(s, entry.color) >= 48)) {
+			selected.push(entry.color);
+		}
+	}
+	for (const entry of sortedColors) {
+		if (selected.length >= 3) break;
+		if (!selected.some(s => s[0] === entry.color[0] && s[1] === entry.color[1] && s[2] === entry.color[2])) {
+			selected.push(entry.color);
+		}
+	}
+
+	const bubbleColors = selected.map(c => `rgb(${c.join(',')})`);
+
+	let backgroundColor = '#f0f4f8';
 	const lightestColor = sortedColors.find(c => {
 		const [r, g, b] = c.color;
-		const brightness = (r * 299 + g * 587 + b * 114) / 1000; // Perceived brightness
-		return brightness > 200; // Look for a very light color
+		return ((r * 299 + g * 587 + b * 114) / 1000) > 200;
 	});
 
 	if (lightestColor) {
 		backgroundColor = `rgb(${lightestColor.color.join(',')})`;
 	} else if (sortedColors.length > 0) {
-		// If no light color is found, create one by lightening the most prominent color
 		const [r, g, b] = sortedColors[0].color;
 		backgroundColor = `rgb(${Math.min(255, r + 80)}, ${Math.min(255, g + 80)}, ${Math.min(255, b + 80)})`;
 	}
 
 	return { bubbleColors, backgroundColor };
+}
+
+/**
+ * Loads an image URL with CORS and extracts 3 prominent colors, caching results in memory.
+ * @param {string} imageUrl
+ * @returns {Promise<{ bubbleColors: string[], backgroundColor: string } | null>}
+ */
+export async function extractProminentColorsFromUrl(imageUrl) {
+	if (!imageUrl || typeof imageUrl !== 'string') return null;
+	if (albumColorCache.has(imageUrl)) {
+		return albumColorCache.get(imageUrl);
+	}
+
+	return new Promise((resolve) => {
+		const img = new Image();
+		img.crossOrigin = 'anonymous';
+		img.onload = () => {
+			try {
+				const result = extractProminentColors(img);
+				if (result.bubbleColors.length > 0) {
+					if (albumColorCache.size >= 50) {
+						const oldestKey = albumColorCache.keys().next().value;
+						albumColorCache.delete(oldestKey);
+					}
+					albumColorCache.set(imageUrl, result);
+					resolve(result);
+				} else {
+					resolve(null);
+				}
+			} catch (e) {
+				resolve(null);
+			}
+		};
+		img.onerror = () => resolve(null);
+		img.src = imageUrl;
+	});
 }
 
 export async function findLyricsfromSources(tabId, source, val, channel, signal) {

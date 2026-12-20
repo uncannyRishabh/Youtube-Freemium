@@ -243,6 +243,13 @@
 					attributeFilter: ['hidden', 'visibility', 'aria-hidden', 'style']
 				});
 			}
+			const tabRenderer = document.querySelector('ytmusic-tab-renderer#tab-renderer');
+			if (tabRenderer) {
+				pageObserver.observe(tabRenderer, {
+					attributes: true,
+					attributeFilter: ['page-type', 'hidden']
+				});
+			}
 		}
 	}
 
@@ -317,10 +324,10 @@
 		}
 	}
 
-	// Listen to tab clicks to immediately verify mounting
+	// Listen to tab clicks to immediately verify mounting (MutationObserver handles async tab attribute updates)
 	document.addEventListener('click', (e) => {
 		if (e.target.closest(YTM_SELECTORS.LAYOUT.TABS) || e.target.closest('tp-yt-paper-tab')) {
-			setTimeout(checkAndMountUnderLyricsTab, 50);
+			checkAndMountUnderLyricsTab();
 		}
 	});
 
