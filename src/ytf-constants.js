@@ -46,6 +46,7 @@ export const YT_SELECTORS = {
         LIST_ITEM: 'yt-list-item-view-model',
         LIST_ITEM_TITLE: '.ytListItemViewModelTitle, .yt-list-item-view-model__title',
         LIST_ITEM_VALUE: '.ytListItemViewModelTrailingLabel, .ytListItemViewModelTrailing, .yt-list-item-view-model__trailing-text',
+        LIST_ITEM_LINKS: 'a[href*="/channel/"], a[href*="/@"], a',
         FALLBACK_TITLE: '#above-the-fold h1, ytd-watch-metadata #title, #above-the-fold #title',
         FALLBACK_CHANNEL: '#upload-info > #channel-name > div > div'
     },

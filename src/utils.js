@@ -210,8 +210,8 @@ function generateLRCLIBUrl(track, artist){
 	track = track.replaceAll('feat','')
 	track = track.replaceAll('featuring','')
 	
-	// remove commas
-	artist = artist.replaceAll(',', '').trim();
+	// Keep only the primary artist if multiple comma/bullet-separated artists are passed
+	artist = artist.split(/\s*,(?!\s*the\b)\s*|\s*·\s*/i)[0].replaceAll(',', '').trim();
 	// remove all special characters between brackets
 	artist = artist.replaceAll(/\(.*?\)/g, '').trim();
 	

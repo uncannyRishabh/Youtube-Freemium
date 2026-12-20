@@ -3068,6 +3068,44 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                             .trim();
                     }
 
+                    function pickMainArtistFromList(artists, fallbackChannel) {
+                        const cleaned = (artists || []).map(a => cleanField(a)).filter(Boolean);
+                        if (cleaned.length === 0) return '';
+                        const cleanChannel = cleanField(String(fallbackChannel || '').replace(/\s*-\s*Topic$/i, '').trim());
+                        const normChannel = normalizeToken(cleanChannel);
+                        if (normChannel) {
+                            const match = cleaned.find(a => {
+                                const na = normalizeToken(a);
+                                return na === normChannel || na.includes(normChannel) || normChannel.includes(na);
+                            });
+                            if (match) return match;
+                        }
+                        return cleaned[0];
+                    }
+
+                    function extractPrimaryArtist(rawArtist, fallbackChannel) {
+                        let s = String(rawArtist || '').replace(/\s*(?:\(|\[)?\b(?:feat|ft|featuring)\b\.?.*$/i, '');
+                        s = cleanField(s);
+                        if (!s) return '';
+                        const cleanChannel = cleanField(String(fallbackChannel || '').replace(/\s*-\s*Topic$/i, '').trim());
+                        const normChannel = normalizeToken(cleanChannel);
+                        if (normChannel && normalizeToken(s) === normChannel) {
+                            return s;
+                        }
+                        const parts = s.split(/\s*,(?!\s*the\b)\s*|\s*[·;/]\s*/i).map(p => p.trim()).filter(Boolean);
+                        if (parts.length > 1) {
+                            return pickMainArtistFromList(parts, cleanChannel);
+                        }
+                        if (normChannel) {
+                            const ampParts = s.split(/\s+(?:&|x|×)\s+/i).map(p => p.trim()).filter(Boolean);
+                            if (ampParts.length > 1) {
+                                const match = ampParts.find(p => normalizeToken(p) === normChannel);
+                                if (match) return match;
+                            }
+                        }
+                        return s;
+                    }
+
                     function isMusicCardFresh(cardTitle, cardArtist, fallbackTitle, fallbackChannel) {
                         if (!cardTitle) return false;
                         if (cardArtist && /\(born\s+\d{4}\)/i.test(cardArtist)) return false;
@@ -3153,7 +3191,7 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                             }
 
                             const title = cleanField(titleEl?.textContent);
-                            const artist = cleanField(artistEl?.textContent);
+                            const artist = extractPrimaryArtist(artistEl?.textContent, fallbackChannel);
 
                             if (!title) return null;
 
@@ -3225,6 +3263,7 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                         const listItemSelector = YT_SEL.METADATA.LIST_ITEM || 'yt-list-item-view-model';
                         const listTitleSelector = YT_SEL.METADATA.LIST_ITEM_TITLE || '.ytListItemViewModelTitle, .yt-list-item-view-model__title';
                         const listValueSelector = YT_SEL.METADATA.LIST_ITEM_VALUE || '.ytListItemViewModelTrailingLabel, .ytListItemViewModelTrailing, .yt-list-item-view-model__trailing-text';
+                        const listLinksSelector = YT_SEL.METADATA.LIST_ITEM_LINKS || 'a[href*="/channel/"], a[href*="/@"], a';
 
                         const listItems = Array.from(watchFlexy.querySelectorAll(`${structuredDescSelector} ${listItemSelector}`));
                         const songPairs = [];
@@ -3240,8 +3279,13 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                                     songPairs.push(currentPair);
                                 }
                                 currentPair = { title: value, artist: '' };
-                            } else if (label === 'artist' && currentPair && !currentPair.artist) {
-                                currentPair.artist = value;
+                            } else if ((label === 'artist' || label === 'artists') && currentPair && !currentPair.artist) {
+                                const artistLinks = Array.from(item.querySelectorAll(listLinksSelector))
+                                    .map(a => cleanField(a.textContent))
+                                    .filter(Boolean);
+                                currentPair.artist = artistLinks.length > 1
+                                    ? pickMainArtistFromList(artistLinks, fallbackChannel)
+                                    : extractPrimaryArtist(artistLinks[0] || value, fallbackChannel);
                             }
                         }
                         if (currentPair && currentPair.title) {
