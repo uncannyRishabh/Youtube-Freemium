@@ -636,9 +636,23 @@ var YT_SELECTORS, YTF_SELECTORS
 	window.addEventListener('yt-page-data-updated', notifyPageReady);
 	window.addEventListener('yt-navigate-finish', notifyPageReady);
 
-	// Push-based DOM observer on YouTube page manager to reactively detect video transitions
-	const pageObserver = new MutationObserver(() => {
-		if (window.location.pathname.startsWith('/watch')) {
+	// Push-based DOM observer scoped to watch metadata & music identifier mutations
+	// (ignores noisy subtrees like comments, related videos, playlist, player overlays, and #yf-container)
+	const IGNORED_MUTATION_SELECTOR = '#comments, ytd-comments, #related, ytd-watch-next-secondary-results-renderer, #playlist, ytd-playlist-panel-renderer, #movie_player, #yf-container, #yf-search-dropdown';
+	const RELEVANT_MUTATION_SELECTOR = 'ytd-watch-flexy, ytd-watch-metadata, #above-the-fold, ytd-structured-description-content-renderer';
+
+	const pageObserver = new MutationObserver((mutations) => {
+		if (!window.location.pathname.startsWith('/watch')) return;
+		const isRelevant = mutations.some((m) => {
+			const target = m.target instanceof Element ? m.target : m.target?.parentElement;
+			if (!target) return false;
+			if (target.closest(IGNORED_MUTATION_SELECTOR)) return false;
+			if (m.type === 'attributes') {
+				return target.matches('ytd-watch-flexy');
+			}
+			return Boolean(target.closest(RELEVANT_MUTATION_SELECTOR) || target.matches('ytd-page-manager'));
+		});
+		if (isRelevant) {
 			notifyPageReady();
 		}
 	});

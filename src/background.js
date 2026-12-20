@@ -2241,9 +2241,7 @@ import { YT_SELECTORS, YTF_SELECTORS, YTM_SELECTORS } from './ytf-constants.js';
                                 const activeMedia = document.querySelector(YT_SEL.PLAYER.VIDEO) || mediaElem;
                                 detachLyricsSync(activeMedia);
                                 var processedLyrics = populateLyricContainer(lyricContainer, chosenLyrics, isSynced, selectedSource, profanityCheck);
-                                if (!visualizerInitialized) {
-                    initVisualizer();
-                }
+                                initVisualizer();
                                 if (isSynced) {
                                     attachLyricsSync(activeMedia, processedLyrics, lyricContainer, lyricElements);
                                 } else {
